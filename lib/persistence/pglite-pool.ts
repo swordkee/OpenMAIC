@@ -146,3 +146,13 @@ export class PglitePool {
     if (db) await db.close();
   }
 }
+
+/** Flush and close every embedded instance. Call once during process shutdown. */
+export async function closeAllPglite(): Promise<void> {
+  const pending = [...instances.values()];
+  instances.clear();
+  for (const handle of pending) {
+    const db = await handle.promise.catch(() => undefined);
+    if (db) await db.close();
+  }
+}

@@ -176,6 +176,10 @@ export async function register(): Promise<void> {
             await import('@/lib/persistence/server-provider');
           const { pool } = await getServerPersistenceProvider(connectionString);
           await pool.end();
+          // Embedded PGlite pools share one instance with the boot-check and
+          // collector pools; flush it once, after every consumer has stopped.
+          const { closeAllPglite } = await import('@/lib/persistence/pglite-pool');
+          await closeAllPglite();
         } catch (error) {
           console.error('[instrumentation] Persistence pool shutdown failed', error);
         }
