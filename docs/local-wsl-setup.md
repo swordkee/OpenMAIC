@@ -71,6 +71,15 @@ pnpm dev
 First start creates the PGlite data directory and applies all schema migrations.
 Data persists in `.data/pglite`; back it up together with `data/instance-secret.key`.
 
+## Verified on this machine (2026-12-01)
+
+- `pnpm install` rc=0; `openmaic.yml` passes `validateModelConfiguration()`.
+- `pnpm dev` boots; `GET /api/health` and `GET /` both return HTTP 200.
+- Persistence provider boots on PGlite: 49 tables created, 53 migration records,
+  `SELECT 1` and an explicit `BEGIN`/query/`COMMIT` both succeed.
+- opencode-go loopback proxy returns a 200 chat completion from
+  `deepseek-v4.1-flash`.
+
 ## Limits
 
 - Single-user, loopback-only. Do not expose to a network without `ACCESS_CODE`.
