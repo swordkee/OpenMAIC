@@ -28,7 +28,14 @@ interface PgliteInstance {
 }
 
 interface PgliteModule {
-  PGlite: new (dataDir?: string) => PgliteInstance;
+  PGlite: (new (dataDir?: string) => PgliteInstance) & {
+    create?: (dataDir?: string) => Promise<PgliteInstance>;
+  };
+}
+
+interface SocketServer {
+  start(): Promise<void>;
+  stop(): Promise<void>;
 }
 
 /** Data directory for an embedded-DB URL, or undefined for a TCP PostgreSQL URL. */
@@ -59,6 +66,7 @@ export const isPgliteConnectionString = (connectionString: string): boolean =>
 interface InstanceHandle {
   promise: Promise<PgliteInstance>;
   refs: number;
+  socketServer?: SocketServer;
 }
 
 const instances = new Map<string, InstanceHandle>();
@@ -72,15 +80,36 @@ function openInstance(dataDir: string): Promise<PgliteInstance> {
   const opening = (async () => {
     await mkdir(dataDir, { recursive: true });
     const mod: PgliteModule = await import('@electric-sql/pglite');
-    const db = new mod.PGlite(dataDir);
+    const db = mod.PGlite.create
+      ? await mod.PGlite.create(dataDir)
+      : new mod.PGlite(dataDir);
     // PGlite queues queries until its WASM/FS is ready, but awaiting the
     // readiness here gives a clear error at boot instead of at first request.
-    // 0.3.x exposes `waitReady` as a promise; older builds exposed a function.
+    // 0.6.x exposes `waitReady` as a promise; older builds exposed a function.
     const ready = (db as unknown as { waitReady?: unknown }).waitReady;
     if (typeof ready === 'function') {
       await (ready as () => Promise<void>).call(db);
     } else if (ready && typeof (ready as Promise<void>).then === 'function') {
       await ready;
+    }
+    // Optional PostgreSQL wire endpoint for read-only GUI clients (e.g. DBeaver/dbx).
+    // It serves the SAME instance, so no second process opens the data directory.
+    const socketPort = Number(process.env.OPENMAIC_PGLITE_SOCKET_PORT ?? 0);
+    if (socketPort > 0) {
+      const socketMod = await import('@electric-sql/pglite-socket');
+      const SocketServerCtor = (socketMod as unknown as {
+        PGLiteSocketServer?: new (options: {
+          db: PgliteInstance;
+          port: number;
+          host: string;
+        }) => SocketServer;
+      }).PGLiteSocketServer;
+      if (SocketServerCtor) {
+        const server = new SocketServerCtor({ db, port: socketPort, host: '127.0.0.1' });
+        await server.start();
+        instances.get(dataDir)!.socketServer = server;
+        console.info(`[pglite] PostgreSQL wire endpoint on 127.0.0.1:${socketPort}`);
+      }
     }
     return db;
   })().catch((error) => {
@@ -142,6 +171,8 @@ export class PglitePool {
     handle.refs -= 1;
     if (handle.refs > 0) return;
     instances.delete(this.dataDir);
+    await handle.promise.catch(() => undefined);
+    await handle.socketServer?.stop().catch(() => {});
     const db = await handle.promise.catch(() => undefined);
     if (db) await db.close();
   }
@@ -152,6 +183,8 @@ export async function closeAllPglite(): Promise<void> {
   const pending = [...instances.values()];
   instances.clear();
   for (const handle of pending) {
+    await handle.promise.catch(() => undefined);
+    await handle.socketServer?.stop().catch(() => {});
     const db = await handle.promise.catch(() => undefined);
     if (db) await db.close();
   }

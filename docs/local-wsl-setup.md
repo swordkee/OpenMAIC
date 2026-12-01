@@ -39,7 +39,8 @@ Create `.env.local` (gitignored). Keys are read from your local opencode setup;
 never commit them:
 
 ```dotenv
-DATABASE_URL=file:/home/swordkee/OpenMAIC/.data/pglite
+DATABASE_URL=file:/mnt/e/work/OpenMAIC-git/.data/pglite
+OPENMAIC_PGLITE_SOCKET_PORT=5433
 OPENMAIC_AGENT_RUNTIME_ENABLED=false
 
 OPENCODE_GO_API_KEY=<key from opencode-go integration>
@@ -47,19 +48,37 @@ BAILIAN_API_KEY=<key from alibaba-token-plan-cn integration>
 OPEN_DESIGN_API_KEY=<key from open-design provider>
 ```
 
-### opencode-go proxy
+The data directory lives in the Windows fork checkout (`E:\work\OpenMAIC-git\.data\pglite`),
+not inside the WSL home. It is excluded from git via `.git/info/exclude`.
 
-The opencode-go OpenAI-compatible endpoint rejects requests without an
-`x-opencode-session` header, which OpenMAIC's provider config cannot express.
-Start the included loopback proxy before the app:
+### Local proxy (chat / image / speech)
+
+- opencode-go's OpenAI-compatible endpoint rejects requests without an
+  `x-opencode-session` header.
+- Token Plan image (`qwen-image-3.0-pro`, `wan2.7-image*`) and speech
+  (`qwen-audio-3.0-tts-plus`) models live on native, non-OpenAI endpoints.
+The included loopback proxy adapts all three:
 
 ```bash
-OPENCODE_GO_API_KEY=<same key> node scripts/openmaic-local-proxy.mjs
+set -a; source .env.local; set +a
+node scripts/openmaic-local-proxy.mjs
 # listens on http://127.0.0.1:4141/v1
 ```
 
-`openmaic.wsl.yml` already points the `opencode-go` provider at this proxy.
-`bailian` and `open-design` are used directly.
+`openmaic.wsl.yml` declares every model from the three providers plus the two
+media providers through this proxy. `bailian` chat and `open-design` are direct.
+
+### Browse the database with dbx / DBeaver
+
+PGlite itself has no TCP port. With `OPENMAIC_PGLITE_SOCKET_PORT=5433` the app
+exposes a PostgreSQL wire endpoint to the **same in-process instance**. In dbx:
+
+- Connection type: **PostgreSQL** (not RQLite / SQLite)
+- Host `127.0.0.1`, Port **5433**, Database `postgres`
+- User/password: any non-empty value (the local endpoint does not authenticate)
+
+Do not start a second PGlite process against the same data directory — that
+corrupts the file handle. Always browse through this endpoint.
 
 ## Run
 

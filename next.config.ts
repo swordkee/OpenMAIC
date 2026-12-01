@@ -51,6 +51,7 @@ const nextConfig: NextConfig = {
     // Embedded PostgreSQL: ships WASM + filesystem assets that must be loaded
     // natively instead of being bundled by webpack.
     '@electric-sql/pglite',
+    '@electric-sql/pglite-socket',
     // Optional peers of @openmaic/storage, reached through deliberately
     // untraced dynamic imports. Externalizing keeps them out of the bundle,
     // and the static anchor in lib/persistence/asset-byte-store.ts gets them

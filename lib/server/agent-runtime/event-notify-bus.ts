@@ -18,6 +18,7 @@
 import { Client, type Notification } from 'pg';
 
 import { createLogger } from '@/lib/logger';
+import { isPgliteConnectionString } from '@/lib/persistence/pglite-pool';
 
 /** The minimal query surface a transaction handle must expose for pg_notify. */
 export interface NotifyQueryable {
@@ -342,6 +343,15 @@ async function ensureConnected(): Promise<void> {
 }
 
 export function startAgentEventNotifyBus(): AgentEventNotifyBusHandle {
+  // An embedded deployment has no TCP LISTEN endpoint: its data directory is
+  // in-process. The in-process fanout registry and each caller's fallback poll
+  // still work, so the bus is simply a no-op wakeup here. Without this guard
+  // every SSE subscription opens a client to the default PostgreSQL port and
+  // retries forever with ECONNREFUSED.
+  if (isPgliteConnectionString(process.env.DATABASE_URL ?? '')) {
+    state.stopped = true;
+    return { stop: stopAgentEventNotifyBus, connecting: Promise.resolve() };
+  }
   state.stopped = false;
   const connecting = ensureConnected();
   return { stop: stopAgentEventNotifyBus, connecting };
