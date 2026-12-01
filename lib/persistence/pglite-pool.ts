@@ -75,8 +75,13 @@ function openInstance(dataDir: string): Promise<PgliteInstance> {
     const db = new mod.PGlite(dataDir);
     // PGlite queues queries until its WASM/FS is ready, but awaiting the
     // readiness here gives a clear error at boot instead of at first request.
-    const ready = (db as unknown as { waitReady?: () => Promise<void> }).waitReady;
-    if (ready) await ready.call(db);
+    // 0.3.x exposes `waitReady` as a promise; older builds exposed a function.
+    const ready = (db as unknown as { waitReady?: unknown }).waitReady;
+    if (typeof ready === 'function') {
+      await (ready as () => Promise<void>).call(db);
+    } else if (ready && typeof (ready as Promise<void>).then === 'function') {
+      await ready;
+    }
     return db;
   })().catch((error) => {
     instances.delete(dataDir);
