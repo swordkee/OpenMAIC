@@ -3,8 +3,10 @@
  *
  *   POST /api/generation-runs
  *     Start a run: `{ requirement, materialIds?, interactive?, taskEngine?,
- *     agents?, learnerProfile?, outlineReview?, voice? }`. No keys and no
- *     models: the owner's capability slots decide. 202 with the run's
+ *     agents?, learnerProfile?, learnerKey?, outlineReview?, voice? }`. No keys and no
+ *     models: the owner's capability slots decide. `learnerKey` names the
+ *     learner partition whose stored profile and mastery adapt the outline
+ *     prompt (best-effort). 202 with the run's
  *     snapshot; 429 `ACTIVE_RUN_LIMIT` when the owner already has the
  *     configured number of runs in progress, or of runs waiting for their
  *     outline to be confirmed. `outlineReview` is `wait` (the default: the

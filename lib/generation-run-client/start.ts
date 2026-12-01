@@ -6,6 +6,7 @@
  */
 import { ttsSelection } from '@/lib/audio/tts-selection';
 import type { ModelCapabilities } from '@/lib/model-settings/capabilities';
+import { getPersistenceLearnerKey } from '@/lib/persistence/bootstrap';
 import { useAgentRegistry, whenAgentRegistryLoaded } from '@/lib/orchestration/registry/store';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
@@ -85,6 +86,9 @@ export async function startClassicRun(input: {
       : undefined;
   const voice = selectedRunVoice(input.capabilities);
   const settings = useSettingsStore.getState();
+  // The learner partition the outline prompt adapts to. Best-effort: a failed
+  // lookup only means the course generates without learner context.
+  const learnerKey = await getPersistenceLearnerKey().catch(() => undefined);
 
   return startGenerationRun({
     requirement: input.requirement,
@@ -93,6 +97,7 @@ export async function startClassicRun(input: {
     taskEngine: input.taskEngine,
     agents,
     ...(learnerProfile ? { learnerProfile } : {}),
+    ...(learnerKey ? { learnerKey } : {}),
     ...(voice ? { voice } : {}),
     // The learner who asked to always review outlines confirms each one; any
     // other run confirms its own outline on the server after a short pause

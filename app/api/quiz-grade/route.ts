@@ -9,6 +9,9 @@ import { modelAuthorizationResponse } from '@/lib/server/api-response';
 import { NextRequest } from 'next/server';
 import { callLLM } from '@/lib/ai/llm';
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { recordQuizObservation } from '@/lib/learner-model/observation';
+import { openLearnerModelStore } from '@/lib/learner-model/http';
+import { isValidLearnerKey } from '@/lib/learner-model/types';
 import { createLogger } from '@/lib/logger';
 import { appendMistake, getMistakeDatabase } from '@/lib/mistakes/repository';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
@@ -52,44 +55,119 @@ function optionalText(value: unknown, max: number): string | undefined {
  * exactly as on the owner-scoped routes.
  */
 async function captureMistake(
+  body: GradeRequest,
+  grade: GradeResponse,
+  points: number,
+  ownerId: string,
+): Promise<void> {
+  if (!(grade.score < points)) return;
+
+  const stageId = optionalText(body.stageId, 200);
+  const sceneId = optionalText(body.sceneId, 200);
+  const learnerKey = optionalText(body.learnerKey, 200);
+  if (!stageId || !sceneId || !learnerKey) return;
+
+  const db = await getMistakeDatabase();
+  if (!db) return;
+  await appendMistake(db, {
+    ownerId,
+    learnerKey,
+    stageId,
+    sceneId,
+    question: body.question,
+    studentAnswer: body.userAnswer,
+    source: 'quiz-grade',
+    conceptIds: Array.isArray(body.conceptIds) ? body.conceptIds : [],
+    errorTags: Array.isArray(body.errorTags) ? body.errorTags : [],
+    ...(optionalText(body.standardAnswer, 8000) === undefined
+      ? {}
+      : { standardAnswer: optionalText(body.standardAnswer, 8000) }),
+    ...(body.difficulty === undefined ? {} : { difficulty: body.difficulty }),
+  });
+}
+
+/**
+ * Record the answer in the learner model: one mastery observation plus the
+ * `quiz_attempt` event, in the same transaction.
+ *
+ * Best-effort like the mistake capture: a missing learner key, persistence off,
+ * an unreadable store or an invalid concept key only logs. It writes for every
+ * graded answer, right or wrong, because the mastery estimate needs both. The
+ * concept key is the question's first concept id, or the scene id when the
+ * question carries none -- the same fallback the study loop uses.
+ */
+async function captureLearnerObservation(
+  body: GradeRequest,
+  grade: GradeResponse,
+  points: number,
+  ownerId: string,
+  learnerKey: string,
+  stageId: string,
+  sceneId: string,
+): Promise<void> {
+  const store = await openLearnerModelStore();
+  if (!store) return;
+  await recordQuizObservation(
+    store,
+    { ownerId, learnerKey },
+    {
+      stageId,
+      sceneId,
+      points,
+      score: grade.score,
+      ...(typeof body.question === 'string' ? { question: body.question } : {}),
+      conceptIds: Array.isArray(body.conceptIds) ? body.conceptIds : [],
+    },
+  );
+}
+
+/**
+ * Both post-grading writes, behind one owner resolution.
+ *
+ * Resolving the owner once matters: an anonymous request has no cookie, and a
+ * second resolution would mint a second owner and file the observation under a
+ * partition the mistake never reaches. Each write is still isolated -- one
+ * failing never stops the other, and neither changes the grading response. The
+ * resolution's `Set-Cookie` values are handed back for the response.
+ */
+async function captureLearning(
   req: NextRequest,
   body: GradeRequest,
   grade: GradeResponse,
   points: number,
 ): Promise<Headers | undefined> {
   if (!isServerPersistenceConfigured()) return undefined;
-  if (!(grade.score < points)) return undefined;
 
   const stageId = optionalText(body.stageId, 200);
   const sceneId = optionalText(body.sceneId, 200);
   const learnerKey = optionalText(body.learnerKey, 200);
   if (!stageId || !sceneId || !learnerKey) return undefined;
 
+  let resolution: Awaited<ReturnType<typeof authenticateRequestOwner>>;
   try {
-    const resolution = await authenticateRequestOwner(req);
-    if (!resolution.ok) return undefined;
-    const db = await getMistakeDatabase();
-    if (!db) return undefined;
-    await appendMistake(db, {
-      ownerId: resolution.principal.ownerId,
-      learnerKey,
-      stageId,
-      sceneId,
-      question: body.question,
-      studentAnswer: body.userAnswer,
-      source: 'quiz-grade',
-      conceptIds: Array.isArray(body.conceptIds) ? body.conceptIds : [],
-      errorTags: Array.isArray(body.errorTags) ? body.errorTags : [],
-      ...(optionalText(body.standardAnswer, 8000) === undefined
-        ? {}
-        : { standardAnswer: optionalText(body.standardAnswer, 8000) }),
-      ...(body.difficulty === undefined ? {} : { difficulty: body.difficulty }),
-    });
-    return resolution.responseHeaders;
+    resolution = await authenticateRequestOwner(req);
   } catch (error) {
-    log.warn('Mistake capture skipped (grading is unaffected):', error);
+    log.warn('Learning capture skipped (grading is unaffected):', error);
     return undefined;
   }
+  if (!resolution.ok) return undefined;
+  const ownerId = resolution.principal.ownerId;
+
+  try {
+    await captureMistake(body, grade, points, ownerId);
+  } catch (error) {
+    log.warn('Mistake capture skipped (grading is unaffected):', error);
+  }
+
+  try {
+    if (isValidLearnerKey(learnerKey)) {
+      await captureLearnerObservation(body, grade, points, ownerId, learnerKey, stageId, sceneId);
+    }
+  } catch (error) {
+    log.warn('Learner observation skipped (grading is unaffected):', error);
+  }
+
+  return resolution.responseHeaders;
 }
 
 interface GradeResponse {
@@ -176,7 +254,7 @@ ${commentPrompt ? `Grading guidance: ${commentPrompt}\n` : ''}Student answer: ${
     }
 
     const response = apiSuccess({ ...gradeResult });
-    const captureHeaders = await captureMistake(req, body, gradeResult, points);
+    const captureHeaders = await captureLearning(req, body, gradeResult, points);
     if (captureHeaders) {
       for (const [key, value] of captureHeaders) response.headers.append(key, value);
     }

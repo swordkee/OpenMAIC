@@ -85,6 +85,13 @@ export interface GenerationRunInput {
   agents: GenerationRunAgents;
   learnerProfile?: { nickname?: string; bio?: string };
   /**
+   * The learner partition whose stored profile and concept mastery the outline
+   * prompt is adapted to (`lib/learner-model/`). A client token, not an
+   * identity claim: it only narrows the request owner's own partition, and a
+   * read that fails simply generates the course without learner context.
+   */
+  learnerKey?: string;
+  /**
    * How the outline is confirmed:
    * - `wait` holds the run for a `confirm-outline` command;
    * - `countdown` holds it for {@link OUTLINE_AUTO_CONFIRM_MS}, then the run

@@ -7,6 +7,7 @@ import { capBodyStream } from '@/lib/server/capped-stream';
 import { normalizeSceneOutlines } from '@/lib/server/generation/outline-schema';
 import { MAX_CLASSROOM_MATERIALS } from '@/lib/server/classroom-materials';
 import { isMaterialId } from '@/lib/server/materials/material-id';
+import { isValidLearnerKey } from '@/lib/learner-model/types';
 import type { SceneOutline } from '@/lib/types/generation';
 
 import type { GenerationRunInput } from './types';
@@ -171,6 +172,11 @@ export function parseRunInput(raw: unknown): Parsed<GenerationRunInput> {
   const releaseMaterials = optionalBoolean(body.releaseMaterials, 'releaseMaterials');
   if (!releaseMaterials.ok) return releaseMaterials;
 
+  // A learner partition key is a single printable token (`anon:<uuid>`); an
+  // invalid one is ignored rather than refused, so an older client never fails
+  // a start over an optional personalisation hint.
+  const learnerKey = isValidLearnerKey(body.learnerKey) ? body.learnerKey : undefined;
+
   const outlineReview = body.outlineReview ?? 'wait';
   if (outlineReview !== 'wait' && outlineReview !== 'countdown' && outlineReview !== 'auto') {
     return { ok: false, message: 'outlineReview must be "wait", "countdown" or "auto"' };
@@ -210,6 +216,7 @@ export function parseRunInput(raw: unknown): Parsed<GenerationRunInput> {
       taskEngine: taskEngine.value,
       agents,
       ...(learnerProfile ? { learnerProfile } : {}),
+      ...(learnerKey ? { learnerKey } : {}),
       outlineReview,
       ...(voice ? { voice } : {}),
       ...(releaseMaterials.value && materialIds.length > 0 ? { releaseMaterials: true } : {}),

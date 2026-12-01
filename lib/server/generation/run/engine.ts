@@ -58,6 +58,7 @@ import { BUILT_IN_AGENTS } from '@/lib/orchestration/registry/built-in';
 import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import { generateClassroomId } from '@/lib/server/classroom-persistence';
 import { normalizeSceneOutlines } from '@/lib/server/generation/outline-schema';
+import { ensurePracticeScene } from '@/lib/server/generation/steps/practice-scene';
 import type { StepContext } from '@/lib/server/generation/steps/context';
 import type { OutlineEvent, OutlineResult } from '@/lib/server/generation/steps/outline';
 import type {
@@ -822,6 +823,7 @@ async function executeClaimedRun(
             ...(pdfText ? { pdfText } : {}),
             ...materialImages(),
             ...(research?.context ? { researchContext: research.context } : {}),
+            ...(input.learnerKey ? { learnerKey: input.learnerKey } : {}),
           },
           { log, signal: callSignal, emit },
         ),
@@ -835,6 +837,18 @@ async function executeClaimedRun(
     const normalized = normalizeSceneOutlines(result.outlines);
     if (!normalized.ok) throw new Error(`The generated outline is unusable: ${normalized.message}`);
     result = { ...result, outlines: normalized.value };
+    // A course a learner can only read has nothing to grade: a generation that
+    // planned no quiz scene gets one practice scene appended (and only then;
+    // an outline that already has one is left untouched). Additive and
+    // best-effort — it changes nothing about the steps that follow.
+    const practised = ensurePracticeScene(result.outlines, {
+      languageDirective: result.languageDirective,
+      taskEngineMode: result.taskEngineMode,
+    });
+    if (practised.added) {
+      log.info(`run ${run.id}: outline had no quiz scene; appended a practice scene`);
+      result = { ...result, outlines: practised.outlines };
+    }
     const confirmed: GenerationRunOutline = {
       outlines: result.outlines,
       languageDirective: result.languageDirective,
