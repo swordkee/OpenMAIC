@@ -1,0 +1,37 @@
+# OpenMAIC model configuration for the local WSL installation.
+# Copy to openmaic.yml; keys are read from .env.local (never stored here).
+#
+#   cp openmaic.wsl.yml openmaic.yml
+#
+# opencode-go needs an x-opencode-session header its gateway requires; start
+# scripts/openmaic-local-proxy.mjs and point this provider at the loopback proxy.
+
+providers:
+  opencode-go:
+    preset: openai-compatible
+    baseUrl: http://127.0.0.1:4141/v1
+    apiKey: ${OPENCODE_GO_API_KEY}
+    models: [deepseek-v4.1-flash]
+
+  bailian:
+    preset: openai-compatible
+    baseUrl: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    apiKey: ${BAILIAN_API_KEY}
+    models: [deepseek-v4.1-flash]
+
+  open-design:
+    preset: openai-compatible
+    baseUrl: https://amr-link.open-design.ai/v1
+    apiKey: ${OPEN_DESIGN_API_KEY}
+    models: [deepseek-v4.1-flash]
+
+slots:
+  # Primary chat model: the endpoint that needs no local proxy.
+  llm: open-design:deepseek-v4.1-flash
+  classroom:
+    model: bailian:deepseek-v4.1-flash
+    fallback: open-design:deepseek-v4.1-flash
+  # The workbench agent needs LISTEN/NOTIFY, which an embedded deployment does
+  # not run. Keep it off; switch to an object with `api: openai-completions`
+  # only when running against a real PostgreSQL server.
+  agent: null
