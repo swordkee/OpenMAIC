@@ -13,6 +13,7 @@ import {
 import { Pool } from 'pg';
 
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
+import { PglitePool, isPgliteConnectionString } from '@/lib/persistence/pglite-pool';
 import { configuredLazyAssetByteStore } from '@/lib/persistence/asset-byte-store';
 import { resolveAssetPendingTtlMs } from '@/lib/persistence/asset-pending-ttl';
 import { resolveAssetQuotaBytes } from '@/lib/persistence/asset-quota';
@@ -39,10 +40,12 @@ export const PERSISTENCE_POOL_CONNECTION_TIMEOUT_MS = 10_000;
 
 /** The persistence pool a deployment gets unless it passes its own factory. */
 export const defaultPersistencePool: PersistencePoolFactory = (connectionString) =>
-  new Pool({
-    connectionString,
-    connectionTimeoutMillis: PERSISTENCE_POOL_CONNECTION_TIMEOUT_MS,
-  });
+  isPgliteConnectionString(connectionString)
+    ? (PglitePool.create(connectionString) as unknown as Pool)
+    : new Pool({
+        connectionString,
+        connectionTimeoutMillis: PERSISTENCE_POOL_CONNECTION_TIMEOUT_MS,
+      });
 
 /**
  * The process's persistence stores. There is deliberately no document store
