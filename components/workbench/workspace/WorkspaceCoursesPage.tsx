@@ -63,6 +63,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { FOLDER_TILE_FRAME, FolderTileCover } from '@/components/discovery/folder-card';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import type { CourseThumbnail } from '@/lib/utils/course-cover';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -1235,6 +1236,16 @@ function CourseCard({
         )}
       </button>
       {nameField ? <div className="mt-2.5 flex">{nameField}</div> : null}
+      {status ? null : (
+        <Link
+          href={`/study/${encodeURIComponent(course.id)}`}
+          data-testid={`workspace-courses-study-${course.id}`}
+          data-ws-no-drag="true"
+          className="ws-course-card-study"
+        >
+          {t('workspace.studyEntry')}
+        </Link>
+      )}
       {status || busyWithEdit ? null : (
         <div data-ws-no-drag="true" className="ws-card-more">
           <WorkspaceRowMenu

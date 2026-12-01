@@ -2532,6 +2532,7 @@
     "sceneCount": "{{count}} pages",
     "sceneCount_one": "{{count}} page",
     "sceneCount_other": "{{count}} pages",
+    "studyEntry": "Start learning",
     "courseLinkHint": "Open {{name}} in the right pane",
     "courseLinkOpen": "Open",
     "courseLinkMore": "{{count}} more classroom(s)",

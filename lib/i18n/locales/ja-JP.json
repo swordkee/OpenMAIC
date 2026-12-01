@@ -2532,6 +2532,7 @@
     "sceneCount": "{{count}} 页",
     "sceneCount_one": "{{count}} 页",
     "sceneCount_other": "{{count}} 页",
+    "studyEntry": "Start learning",
     "courseLinkHint": "在右侧打开《{{name}}》",
     "courseLinkOpen": "開く",
     "courseLinkMore": "还有 {{count}} 节课堂",

@@ -22,14 +22,23 @@ import {
 
 /**
  * A question in this course's local question bank. Kept on the session so a
- * reload can resume mid-loop; P0-1/2/3 will later replace it with items drawn
- * from the learner model / mistake repository / adaptive selector.
+ * reload can resume mid-loop; it is built from the course's quiz scenes
+ * (`lib/study/course-items.ts`).
+ *
+ * The last three fields are optional and additive: `sceneId` is what the
+ * grading request and the learner model need to file an answer, `conceptIds`
+ * are the concept keys the adaptive selector ranks by (the scene id when the
+ * question carries none), and `difficulty` is 1..5 as the course knows it.
+ * A session persisted before this change simply has none of them.
  */
 export interface StudyItem {
   id: string;
   question: string;
   points: number;
   guidance?: string;
+  sceneId?: string;
+  conceptIds?: string[];
+  difficulty?: number;
 }
 
 /** A graded answer, kept verbatim so the review stage can show it back. */
@@ -121,7 +130,13 @@ function isStudyItem(value: unknown): value is StudyItem {
     typeof value.points === 'number' &&
     Number.isFinite(value.points) &&
     value.points > 0 &&
-    (value.guidance === undefined || typeof value.guidance === 'string')
+    (value.guidance === undefined || typeof value.guidance === 'string') &&
+    (value.sceneId === undefined || typeof value.sceneId === 'string') &&
+    (value.conceptIds === undefined ||
+      (Array.isArray(value.conceptIds) &&
+        value.conceptIds.every((id) => typeof id === 'string'))) &&
+    (value.difficulty === undefined ||
+      (typeof value.difficulty === 'number' && Number.isFinite(value.difficulty)))
   );
 }
 

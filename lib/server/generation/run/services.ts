@@ -35,6 +35,7 @@ import { resolveAgentsForOwner } from '@/lib/server/agents/registry';
 import { resolveClassroomMaterials } from '@/lib/server/classroom-materials';
 import { classroomMediaMimeType } from '@/lib/server/classroom-storage';
 import { resolveServerGenerationCapabilities } from '@/lib/server/generation-capabilities';
+import { readLearnerContext } from '@/lib/learner-model/server';
 import {
   generateAgentProfiles,
   type AgentProfilesInput,
@@ -189,7 +190,7 @@ export interface RunStepServices {
   ): Promise<ResearchResult | null>;
   outline(
     ownerId: string,
-    input: Omit<OutlineInput, 'model'>,
+    input: Omit<OutlineInput, 'model'> & { learnerKey?: string },
     ctx: StepContext<OutlineEvent>,
   ): Promise<OutlineResult>;
   agentProfiles(
@@ -480,8 +481,18 @@ export const defaultRunStepServices: RunStepServices = {
   },
 
   async outline(ownerId, input, ctx) {
+    // Best-effort: `readLearnerContext` answers '' on every failure, so the
+    // prompt is unchanged when the learner model is off or unreadable.
+    const { learnerKey, ...outlineInput } = input;
+    const learnerContext = learnerKey
+      ? await readLearnerContext(ownerId, learnerKey)
+      : '';
     return generateOutlines(
-      { ...input, model: await stageModel(ownerId, 'scene-outlines-stream') },
+      {
+        ...outlineInput,
+        ...(learnerContext ? { learnerContext } : {}),
+        model: await stageModel(ownerId, 'scene-outlines-stream'),
+      },
       {
         ...ctx,
         workspaceId: await backgroundWorkspaceId(ownerId),

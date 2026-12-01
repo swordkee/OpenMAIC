@@ -333,6 +333,14 @@ export interface OutlineInput {
    */
   allowImageGeneration?: boolean;
   allowVideoGeneration?: boolean;
+  /**
+   * Learner context rendered by the caller (`renderLearnerContext`): who the
+   * learner is and which concepts are weak. Appended to the system prompt when
+   * non-empty; an empty string leaves the prompt byte-identical. The caller
+   * reads it best-effort, so a missing or broken learner model never fails the
+   * step.
+   */
+  learnerContext?: string;
 }
 
 /** The prompts and attachments one outline generation streams from. */
@@ -368,6 +376,29 @@ export class OutlineGenerationError extends Error {
     super(message, options);
     this.name = 'OutlineGenerationError';
   }
+}
+
+/** The header the learner context is appended under. */
+export const LEARNER_CONTEXT_HEADING = '## About the learner';
+
+/**
+ * The prompts with the learner context appended to the system prompt.
+ *
+ * An absent, blank or mismatched context returns the prompts object unchanged
+ * (identity, not a copy), so "no learner model" is byte-identical to the
+ * prompt the step built. Pure; exported so the integration test can pin the
+ * join without running a model.
+ */
+export function withLearnerContext(
+  prompts: { system: string; user: string },
+  learnerContext: string | undefined,
+): { system: string; user: string } {
+  const text = typeof learnerContext === 'string' ? learnerContext.trim() : '';
+  if (text === '') return prompts;
+  return {
+    system: `${prompts.system}\n\n${LEARNER_CONTEXT_HEADING}\n\n${text}`,
+    user: prompts.user,
+  };
 }
 
 /**
@@ -527,6 +558,11 @@ async function prepareOutline(
   if (!prompts) {
     throw new StepRefusal<OutlineRefusal>('prompt-unavailable', 'Prompt template not found');
   }
+
+  // The learner context is advisory input to the same prompt, never a
+  // replacement: without it the prompt is byte-identical to the no-learner one,
+  // so a broken learner model cannot change what the course generator sees.
+  prompts = withLearnerContext(prompts, input.learnerContext);
 
   ctx.log.info(
     `Generating outlines: "${requirements.requirement.substring(0, 50)}" [model=${modelString}]`,
