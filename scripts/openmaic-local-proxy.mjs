@@ -21,6 +21,7 @@ const BAILIAN_ROOT = (
 ).replace(/\/$/, '');
 const BAILIAN_KEY = process.env.BAILIAN_API_KEY;
 const TTS_VOICE = process.env.BAILIAN_TTS_VOICE ?? 'longanhuan_v3.6';
+const TTS_MODEL = process.env.BAILIAN_TTS_MODEL ?? 'qwen-audio-3.0-tts-plus';
 
 const json = (res, status, value) => {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -75,11 +76,15 @@ const server = createServer((req, res) => {
         const upstream = await fetch(`${BAILIAN_ROOT}/api/v1/services/audio/tts/SpeechSynthesizer`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${BAILIAN_KEY}`, 'Content-Type': 'application/json' },
+          // OpenMAIC's openai-tts preset sends OpenAI's default voice/model
+          // names; Token Plan's native API only accepts its own IDs. Always
+          // map to the configured Bailian voice/model regardless of what the
+          // client asked for.
           body: JSON.stringify({
-            model: body.model ?? 'qwen-audio-3.0-tts-plus',
+            model: TTS_MODEL,
             input: {
               text: body.input ?? body.text ?? '',
-              voice: body.voice ?? TTS_VOICE,
+              voice: TTS_VOICE,
               format: 'mp3',
               sample_rate: 22050,
             },
