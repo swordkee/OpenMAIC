@@ -48,12 +48,19 @@ export function pgliteDataDir(connectionString: string): string | undefined {
       const normalized = raw.replace(/^(pglite|sqlite):/i, 'file:');
       const url = new URL(normalized);
       const pathname = decodeURIComponent(url.pathname);
+      // A Windows drive letter in a file URL (`file:C:/x` or `file:///C:/x`)
+      // becomes `/C:/x` as a URL path. Resolving that as POSIX would produce
+      // `C:\C:\x` on Windows. Keep the drive letter instead.
+      const drivePath = pathname.match(/^\/([A-Za-z]:\/.*)$/);
+      if (drivePath) return path.resolve(drivePath[1]);
       const host = url.hostname && url.hostname !== '.' ? url.hostname : '';
       return path.resolve(host ? `/${host}${pathname}` : pathname || '/');
     } catch {
       return undefined;
     }
   }
+  // A bare Windows path is also accepted (the desktop launcher uses this form).
+  if (/^[A-Za-z]:[\\/]/.test(raw)) return path.resolve(raw);
   if (raw.startsWith('/') || raw.startsWith('./') || raw.startsWith('../')) {
     return path.resolve(process.cwd(), raw);
   }
